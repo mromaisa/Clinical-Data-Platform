@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clinical research counts</title>
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#14302e;--line:#b9cbc7;--accent:#0b6e63}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1c1b;--card:#172927;--ink:#e3efec;--line:#34504c;--accent:#4cc2b0}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:44rem;margin:auto;padding:1.5rem}
+h1{font-family:Georgia,serif;font-weight:400}
+nav{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;border-bottom:3px solid transparent;color:inherit}
+nav button[aria-selected=true]{border-color:var(--accent);font-weight:600}
+section{background:var(--card);padding:1.25rem}
+button,select{font:inherit;padding:.5rem .8rem;margin:.25rem 0}
+select{max-width:100%}
+.run{background:var(--accent);color:var(--card);border:0}
+output{display:block;margin-top:1rem;font:1.6rem Georgia,serif;border-left:4px solid var(--accent);padding-left:.8rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Clinical research counts</h1>
+<p>Counts of patients only. Small or revealing groups are not shown.</p>
+<nav role="tablist">
+  <button role="tab" data-tab="q">Research question</button>
+  <button role="tab" data-tab="one">Single count</button>
+  <button role="tab" data-tab="many">Cohort builder</button>
+</nav>
+<section id="q">
+  <p>How many patients aged 18 or over when they started metformin, with type 2 diabetes,
+  had at least one HbA1c above 5.7% after their first metformin date?</p>
+  <button class="run">Get answer</button><output></output>
+</section>
+<section id="one"><div class="row"></div><button class="run">Count patients</button><output></output></section>
+<section id="many"><p>Patients must match every filter you choose.</p>
+  <div class="row"></div><div class="row"></div><div class="row"></div>
+  <button class="run">Count patients</button><output></output></section>
+</main>
+<script>
+const names = {diagnosis:"Diagnosis", drug:"Drug", lab:"Lab test", hba1c:"HbA1c band"};
+let values = {};
+function show(id) {
+  document.querySelectorAll("section").forEach(s => s.hidden = s.id !== id);
+  document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === id));
+}
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => show(b.dataset.tab));
+function fill(row) {
+  const kind = document.createElement("select"), value = document.createElement("select");
+  kind.setAttribute("aria-label", "Filter type"); value.setAttribute("aria-label", "Value");
+  kind.add(new Option("Choose a filter", ""));
+  Object.entries(names).forEach(([k, label]) => kind.add(new Option(label, k)));
+  value.hidden = true;
+  kind.onchange = () => {
+    value.replaceChildren(...(values[kind.value] || []).map(([v, d]) =>
+      new Option(kind.value === "drug" || kind.value === "hba1c" ? v : `${d || ""} (${v})`, v)));
+    value.hidden = !kind.value;
+  };
+  row.append(kind, " ", value);
+}
+document.querySelectorAll(".row").forEach(fill);
+document.querySelectorAll(".run").forEach(button => button.onclick = async () => {
+  const section = button.parentElement, out = section.querySelector("output");
+  let url = "/research";
+  if (section.id !== "q") {
+    const params = new URLSearchParams();
+    section.querySelectorAll(".row").forEach(row => {
+      const [kind, value] = row.querySelectorAll("select");
+      if (kind.value) params.append("filter", `${kind.value}=${value.value}`);
+    });
+    if (!params.size) { out.textContent = "Choose at least one filter."; return; }
+    url = "/count?" + params;
+  }
+  out.textContent = "Counting…";
+  try {
+    const response = await fetch(url), body = await response.json();
+    out.textContent = !response.ok ? body.detail :
+      typeof body.result === "number" ? `${body.result} patients` : body.result;
+  } catch { out.textContent = "Could not reach the server. Check that it is running."; }
+});
+fetch("/values").then(r => r.json()).then(v => values = v);
+show("q");
+</script>
+</body>
+</html>
